@@ -66,6 +66,7 @@ def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
     return AES.new(key, AES.MODE_ECB).decrypt(data)
 
 # --- File Operations ---
+
 def _convert_file(input_file: str, output_file: str, transform, key: bytes = BFGA2_KEY) -> None:
     """
     Read a file, transform its contents, and write the result.
@@ -123,7 +124,6 @@ def write_bfga2_text_file(output_file: str, text: str, key: bytes = BFGA2_KEY) -
 
     with open(output_file, "wb") as f:
         f.write(encrypted_data) 
-
 
 # --- Command-Line Interface ---
 
