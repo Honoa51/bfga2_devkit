@@ -1,4 +1,4 @@
-# Ignore everything in Mod Template by default
+# Ignore everything in Mod Devkit by default
 *
 
 # Explicitly track ONLY ready files
