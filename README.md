@@ -5,5 +5,5 @@
 A Python toolkit for modding and balancing *Battlefleet Gothic: Armada 2*.
 
 ## Prerequisites
-- python 3.9+
+- python 3.14+
 - `pycryptodome` (`pip install pycryptodome`)
