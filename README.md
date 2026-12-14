@@ -1,3 +1,3 @@
 # bfga2_devkit
 
-todo
+To help with modding and balancing Battlefleet Gothic Armada 2
