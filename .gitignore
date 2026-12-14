@@ -1,0 +1,7 @@
+# Ignore everything in Mod Template by default
+*
+
+# Explicitly track ONLY ready files
+!.gitignore
+!README.md
+!bfga2_crypto.py
