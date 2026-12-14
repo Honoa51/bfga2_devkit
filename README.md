@@ -1,4 +1,4 @@
-# bfga2_devkit
+# Honoa's BFGA2 Devkit
 
 > **Status:** Work in progress — APIs and module structure are still evolving.
 
