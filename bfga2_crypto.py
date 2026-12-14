@@ -109,9 +109,6 @@ def read_bfga2_text_file(input_file: str, key: bytes = BFGA2_KEY) -> str:
     decrypted_data = decrypt_bfga2(encrypted_data, key)
     return decrypted_data.decode("utf-16-le").rstrip("\x00")
 
-# Backward compatibility
-decrypt_bfga2_text = read_bfga2_text_file
-
 def write_bfga2_text_file(output_file: str, text: str, key: bytes = BFGA2_KEY) -> None:
     """
     Encode text as UTF-16-LE, encrypts it with AES-ECB, and writes it to a file.
