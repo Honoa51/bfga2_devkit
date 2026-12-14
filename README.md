@@ -1,3 +1,9 @@
 # bfga2_devkit
 
-To help with modding and balancing Battlefleet Gothic Armada 2
+> **Status:** Work in progress — APIs and module structure are still evolving.
+
+A Python toolkit for modding and balancing *Battlefleet Gothic: Armada 2*.
+
+## Prerequisites
+- python 3.9+
+- `pycryptodome` (`pip install pycryptodome`)
