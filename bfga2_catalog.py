@@ -8,7 +8,6 @@ weapon statistics, armament schemas, battery schemas, and ship statistics.
 
 from bfga2_paths import get_path
 
-from pathlib import Path
 import csv
 import io
 import bfga2_crypto
@@ -43,7 +42,7 @@ def _build_index(entries: list[dict], key: str) -> dict[str, list[dict]]:
         index.setdefault(entry[key], []).append(entry)
     return index
 
-def _get_index_entry(index: dict, key, field: str | None =None, pos: int = 0):
+def _get_index_entry(index: dict, key, field: str | None = None, pos: int = 0):
     """Retrieve an entry from an index built by _build_index()."""
     entries = index.get(key)
     if not entries:
@@ -182,7 +181,12 @@ def build_battery_catalog(battery_schema: list[dict], armament_catalog: dict) ->
 # Master Weapons Catalog Function
 # ==================================================
 
-def build_weapon_catalogs(weapon_stats: list[dict], armament_schema: list[dict], battery_schema: list[dict], loc_index: dict) -> dict:
+def build_weapon_catalogs(
+        weapon_stats: list[dict], 
+        armament_schema: list[dict], 
+        battery_schema: list[dict], 
+        loc_index: dict
+        ) -> dict:
     """
     Build the interconnected weapon, armament, and battery catalogs in dependency order:
         1. Weapon statistics and localized names.
