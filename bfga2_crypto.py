@@ -13,6 +13,7 @@ Can be imported as a library or executed directly from the command line:
 
 import sys
 from Crypto.Cipher import AES
+from pathlib import Path
 
 # ==================================
 # Constants
@@ -67,7 +68,7 @@ def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
 
 # --- File Operations ---
 
-def _convert_file(input_file: str, output_file: str, transform, key: bytes = BFGA2_KEY) -> None:
+def _convert_file(input_file: str | Path, output_file: str | Path, transform, key: bytes = BFGA2_KEY) -> None:
     """
     Read a file, transform its contents, and write the result.
 
@@ -85,15 +86,15 @@ def _convert_file(input_file: str, output_file: str, transform, key: bytes = BFG
     with open(output_file, "wb") as f_out:
         f_out.write(converted)
 
-def encrypt_file(input_file: str, output_file: str, key: bytes = BFGA2_KEY) -> None:
+def encrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
     _convert_file(input_file, output_file, encrypt_bfga2, key)
 
-def decrypt_file(input_file: str, output_file: str, key: bytes = BFGA2_KEY) -> None:
+def decrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
     _convert_file(input_file, output_file, decrypt_bfga2, key)
 
 # --- Convenience File Wrappers ---
 
-def read_bfga2_text_file(input_file: str, key: bytes = BFGA2_KEY) -> str:
+def read_bfga2_text_file(input_file: str | Path, key: bytes = BFGA2_KEY) -> str:
     """
     Read, decrypt, and decode a BFGA2 text file. (removes null byte padding)
 
@@ -110,7 +111,7 @@ def read_bfga2_text_file(input_file: str, key: bytes = BFGA2_KEY) -> str:
     decrypted_data = decrypt_bfga2(encrypted_data, key)
     return decrypted_data.decode("utf-16-le").rstrip("\x00")
 
-def write_bfga2_text_file(output_file: str, text: str, key: bytes = BFGA2_KEY) -> None:
+def write_bfga2_text_file(output_file: str | Path, text: str, key: bytes = BFGA2_KEY) -> None:
     """
     Encode text as UTF-16-LE, encrypts it with AES-ECB, and writes it to a file.
 
