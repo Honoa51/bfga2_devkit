@@ -50,29 +50,15 @@ def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
 
 # --- File Operations ---
 
-def _convert_file(input_file: str | Path, output_file: str | Path, transform, key: bytes = BFGA2_KEY) -> None:
-    """
-    Read a file, transform its contents, and write the result.
-
-    Args:
-        input_file: Path to the source file.
-        output_file: Path to the destination file.
-        transform: Function accepting byte data and an AES key, returning bytes.
-        key: AES encryption key. Defaults to BFGA2_KEY
-
-    Safe to use with the same input and output path.
-    """
-    with open(input_file, "rb") as f_in:
-        converted = transform(f_in.read(), key)
-
-    with open(output_file, "wb") as f_out:
-        f_out.write(converted)
-
 def encrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
-    _convert_file(input_file, output_file, encrypt_bfga2, key)
+    data = Path(input_file).read_bytes()
+    encrypted = encrypt_bfga2(data, key)
+    Path(output_file).write_bytes(encrypted)
 
 def decrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
-    _convert_file(input_file, output_file, decrypt_bfga2, key)
+    data = Path(input_file).read_bytes()
+    decrypted = decrypt_bfga2(data, key)
+    Path(output_file).write_bytes(decrypted)
 
 # --- Convenience File Wrappers ---
 def decode_bfag2_text(encrypted_data: bytes, key: bytes) -> str:
