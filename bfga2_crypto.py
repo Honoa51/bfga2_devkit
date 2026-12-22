@@ -93,6 +93,10 @@ def decrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = B
     _convert_file(input_file, output_file, decrypt_bfga2, key)
 
 # --- Convenience File Wrappers ---
+def decode_bfag2_text(encrypted_data: bytes, key: bytes) -> str:
+    decrypted_data = decrypt_bfga2(encrypted_data, key)
+    clean_text = decrypted_data.decode("utf-16-le").rstrip("\x00")
+    return clean_text
 
 def read_bfga2_text_file(input_file: str | Path, key: bytes = BFGA2_KEY) -> str:
     """
@@ -108,8 +112,7 @@ def read_bfga2_text_file(input_file: str | Path, key: bytes = BFGA2_KEY) -> str:
     with open(input_file, "rb") as f:
         encrypted_data = f.read()
 
-    decrypted_data = decrypt_bfga2(encrypted_data, key)
-    return decrypted_data.decode("utf-16-le").rstrip("\x00")
+    return decode_bfag2_text(encrypted_data, key)
 
 def write_bfga2_text_file(output_file: str | Path, text: str, key: bytes = BFGA2_KEY) -> None:
     """
