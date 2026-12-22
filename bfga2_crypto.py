@@ -34,16 +34,7 @@ def _validate_key(key: bytes) -> None:
 # --- Core Cryptographic Functions (In-Memory Bytes) ---
 
 def encrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
-    """
-    Pad raw bytes with null bytes (0x00) to a 16-byte boundary and encrypt with AES-ECB.
-
-    Args:
-        data: Raw unencrypted byte string.
-        key: 16-, 24-, or 32-byte AES key. Defaults to BFGA2_KEY.
-
-    Returns:
-        Encrypted byte string (always a multiple of 16 bytes).
-    """
+    """Pad raw bytes with null bytes (0x00) to a 16-byte boundary and encrypt with AES-ECB."""
     _validate_key(key)
 
     # Append 0..15 null bytes so total length is a multiple of 16
@@ -51,16 +42,7 @@ def encrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
     return AES.new(key, AES.MODE_ECB).encrypt(padded)
 
 def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
-    """
-    Decrypt AES-ECB encrypted bytes.
-
-    Args:
-        data: Encrypted byte string (length must be a multiple of 16).
-        key: 16-, 24-, or 32-byte AES key. Defaults to BFGA2_KEY.
-
-    Returns:
-        Decrypted raw bytes.
-    """
+    """Decrypt AES-ECB encrypted bytes."""
     _validate_key(key)
     if len(data) % 16 != 0:
         raise ValueError(f"Invalid encrypted data size ({len(data)} bytes); must be a multiple of 16.")
