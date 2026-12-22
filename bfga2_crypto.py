@@ -1,10 +1,16 @@
-"""
-AES-ECB encryption and decryption utility with null-byte (0x00) padding.
+"""Cryptographic and text-encoding utilities for Battlefleet Gothic: Armada 2 (BFGA2) files.
 
 Provides:
     - In-memory encryption and decryption of byte strings.
-    - File encryption and decryption.
-    - Convenience functions for reading/writing encoded BFGA2 text files.
+    - Text API for the "bfga2_text" format.
+    - Convenience helpers for reading and writing BFGA2 text files.
+    - File encryption and decryption via CLI.
+
+Format (bfga2_text):
+    1. plaintext
+    2. utf-16-le encoding
+    3. null-byte (0x00) padding (16-byte blocks)
+    4. AES-ECB encryption
 
 Can be imported as a library or executed directly from the command line:
 
@@ -47,8 +53,7 @@ def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
     return AES.new(key, AES.MODE_ECB).decrypt(data)
 
 # ========================================
-# Text API (Module Exports) 
-#   to deal with "bfga2_text" format
+# Text API (bfga2_text format)
 # ========================================
 
 def encode_bfga2_text(text: str, key: bytes = BFGA2_KEY) -> bytes:
