@@ -103,7 +103,7 @@ def read_bfga2_text_file(input_file: str | Path, key: bytes = BFGA2_KEY) -> str:
         key: AES encryption key. Defaults to BFGA2_KEY.
 
     Returns:
-        Decrypted text decoded using UTF-16 little-endian encoding stripped of null byte padding.
+        text: Decrypted text decoded using UTF-16 little-endian encoding stripped of null byte padding.
     """
     with open(input_file, "rb") as f:
         encrypted_data = f.read()
