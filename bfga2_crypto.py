@@ -18,7 +18,6 @@ from pathlib import Path
 # ==================================
 # Constants
 # ==================================
-# Default 32-byte (256-bit) AES key. Must be 16, 24, or 32 bytes long.
 
 BFGA2_KEY = b"abcdefghijklmnopqrstuvwxyz123456"
 
@@ -51,63 +50,49 @@ def decrypt_bfga2(data: bytes, key: bytes = BFGA2_KEY) -> bytes:
 # --- File Operations ---
 
 def encrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
+    """Encrypt a file to BFGA2 AES-ECB format."""
     data = Path(input_file).read_bytes()
-    encrypted = encrypt_bfga2(data, key)
-    Path(output_file).write_bytes(encrypted)
+    Path(output_file).write_bytes(encrypt_bfga2(data, key))
 
 def decrypt_file(input_file: str | Path, output_file: str | Path, key: bytes = BFGA2_KEY) -> None:
+    """Decrypt a file from BFGA2 AES-ECB format."""
     data = Path(input_file).read_bytes()
-    decrypted = decrypt_bfga2(data, key)
-    Path(output_file).write_bytes(decrypted)
+    Path(output_file).write_bytes(decrypt_bfga2(data, key))
 
 # --- Convenience File Wrappers ---
-def decode_bfag2_text(encrypted_data: bytes, key: bytes) -> str:
+def decode_bfga2_text(encrypted_data: bytes, key: bytes = BFGA2_KEY) -> str:
+    """Decrypt AES-ECB bytes and decode as null-stripped UTF-16-LE text."""
     decrypted_data = decrypt_bfga2(encrypted_data, key)
     clean_text = decrypted_data.decode("utf-16-le").rstrip("\x00")
     return clean_text
 
 def read_bfga2_text_file(input_file: str | Path, key: bytes = BFGA2_KEY) -> str:
-    """
-    Read, decrypt, and decode a BFGA2 text file. (removes null byte padding)
-
-    Args:
-        input_file: Path to the encrypted input file.
-        key: AES encryption key. Defaults to BFGA2_KEY.
-
-    Returns:
-        text: Decrypted text decoded using UTF-16 little-endian encoding stripped of null byte padding.
-    """
-    with open(input_file, "rb") as f:
-        encrypted_data = f.read()
-
-    return decode_bfag2_text(encrypted_data, key)
+    """Read, decrypt, and decodes a UTF-16-LE BFGA2 text file."""
+    return decode_bfga2_text(Path(input_file).read_bytes(), key)
 
 def write_bfga2_text_file(output_file: str | Path, text: str, key: bytes = BFGA2_KEY) -> None:
-    """
-    Encode text as UTF-16-LE, encrypts it with AES-ECB, and writes it to a file.
-
-    Args:
-        output_file: Path to the encrypted destination file.
-        text: Plaintext string to encode and encrypt.
-        key: AES encryption key. Defaults to BFGA2_KEY.
-    """
-    raw_bytes = text.encode("utf-16-le")
-    encrypted_data = encrypt_bfga2(raw_bytes, key)
-
-    with open(output_file, "wb") as f:
-        f.write(encrypted_data) 
+    """Encode text as UTF-16-LE, encrypt with AES-ECB, and writes to a file."""
+    encrypted_data = encrypt_bfga2(text.encode("utf-16-le"), key)
+    Path(output_file).write_bytes(encrypted_data)
 
 # --- Command-Line Interface ---
 
+OPERATIONS = {
+    "encrypt": encrypt_file, 
+    "decrypt": decrypt_file
+}
+
 def main() -> None:
     """Parse CLI arguments and run file encryption or decryption."""
-    if len(sys.argv) != 4 or sys.argv[1] not in ("encrypt", "decrypt"):
-        print(f"Usage: {sys.argv[0]} <encrypt|decrypt> <source> <destination>")
+    if len(sys.argv) != 4 or sys.argv[1] not in OPERATIONS:
+        modes = "|".join(OPERATIONS)
+        print(f"Usage: {sys.argv[0]} <{modes}> <source> <destination>")
         sys.exit(1)
 
+    mode, source, destination = sys.argv[1], sys.argv[2], sys.argv[3]
+
     try:
-        operation = encrypt_file if sys.argv[1] == "encrypt" else decrypt_file
-        operation(sys.argv[2], sys.argv[3])
+        OPERATIONS[mode](source, destination)
     except (OSError, ValueError) as err:
         print(f"Error: {err}", file=sys.stderr)
         sys.exit(1)
