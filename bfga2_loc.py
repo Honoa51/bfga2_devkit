@@ -113,10 +113,9 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
     return {"lang": lang, "entries": entries}
 
 def serialize_bfga2_xml(document: LocalizationDocument) -> str:
-    """Serialize a LocalizationDocument back into a BFGA2 localization XML text"""
+    """Serialize a LocalizationDocument object back into a BFGA2 localization XML text"""
     lang = document["lang"]
     entries = document["entries"]
-
     language_line = f'{_LANG_PREFIX}{lang}{_LANG_SUFFIX}'
 
     lines: list[str] = []
@@ -140,8 +139,20 @@ def serialize_bfga2_xml(document: LocalizationDocument) -> str:
 
     return ret_string
 
+# Main Function Experiments
+
+from bfga2_paths import get_path
+from bfga2_crypto import read_bfga2_text_file
+
 def main():
-    raise NotImplementedError
+    xml_text = read_bfga2_text_file(get_path("langEN.xml"))
+    eng_loc = parse_bfga2_xml(xml_text)
+    xml_entries = eng_loc["entries"]
+    print(type(xml_entries))
+    print(len(xml_entries))
+
+    print(xml_entries[:10])
+
 
 if __name__ == "__main__":
     main()
