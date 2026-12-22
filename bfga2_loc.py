@@ -144,15 +144,37 @@ def serialize_bfga2_xml(document: LocalizationDocument) -> str:
 from bfga2_paths import get_path
 from bfga2_crypto import read_bfga2_text_file
 
+def find_tag_indices(entries: list[XmlEntry], tag: str) -> list[int]:
+    return [i for i, entry in enumerate(entries) if entry["tag"] == tag]
+
 def main():
     xml_text = read_bfga2_text_file(get_path("langEN.xml"))
     eng_loc = parse_bfga2_xml(xml_text)
     xml_entries = eng_loc["entries"]
-    print(type(xml_entries))
-    print(len(xml_entries))
+    
+    # 1. Test a real tag from the start of the file
+    sample_tag = next(e["tag"] for e in xml_entries if e["tag"] is not None)
+    found = find_tag_indices(xml_entries, sample_tag)
+    print(f"Sample tag {sample_tag!r} -> indices: {found}")
 
-    print(xml_entries[:10])
+    for idx in found:
+        print(f"   [{idx}] {xml_entries[idx]}")
 
+    # 2. Check if any duplicate tags exist in langEN.xml and test one
+    seen: set[str] = set()
+    dup_tag = next(
+        (e["tag"] for e in xml_entries if e["tag"] is not None and (e["tag"] in seen or seen.add(e["tag"]))),
+        None,
+    )
+    if dup_tag:
+        dup_indices = find_tag_indices(xml_entries, dup_tag)
+        print(f"\nDuplicate tag {dup_tag!r} -> indices: {dup_indices}")
+        for idx in dup_indices:
+            print(f"   [{idx}] {xml_entries[idx]}")
+
+    # 3. Test a non-existent tag
+    missing = find_tag_indices(xml_entries, "DEFINITELY_NOT_A_REAL_TAG_123")
+    print(f"\nMissing tag -> indices: {missing}")
 
 if __name__ == "__main__":
     main()
