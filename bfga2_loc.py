@@ -83,7 +83,10 @@ def _parse_chunk(chunk: str) -> tuple[str | None, str]:
         return None, chunk.removeprefix("!--").removesuffix("--")
     return _parse_tag_chunk(chunk)
 
-# Public Functions
+# ==============================
+# Core Functions
+# ==============================
+
 def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
     """
     Parse BFGA2 localization xml into an ordered list of entries.
@@ -130,16 +133,16 @@ def serialize_bfga2_xml(document: LocalizationDocument) -> str:
         else:
             lines.append(f"{_INDENT}<{tag}>{text}</{tag}>")
 
-    ret_string = _CRLF.join((
+    xml_text = _CRLF.join((
         _XML_HEADER,
         language_line,
         *lines,
         _XML_FOOTER
     ))
 
-    _validate_xml_wrapper(ret_string)
+    _validate_xml_wrapper(xml_text)
 
-    return ret_string
+    return xml_text
 
 # Main Function Experiments
 
@@ -149,21 +152,21 @@ from bfga2_crypto import read_bfga2_text_file
 def find_tag_indices(entries: list[XmlEntry], tag: str) -> list[int]:
     return [i for i, entry in enumerate(entries) if entry.tag == tag]
 
-def resolve_anchor(entries: list[XmlEntry], tag: str, match_index: int = 0) -> int:
+def _resolve_anchor(entries: list[XmlEntry], anchor_tag: str, match_index: int = 0) -> int:
     if match_index < 0:
         raise ValueError(f"Negative match_index not permitted. got {match_index}.")
     
-    matches = find_tag_indices(entries, tag)
+    matches = find_tag_indices(entries, anchor_tag)
     if not matches:
-        raise ValueError(f"Anchor tag {tag!r} not found.")
+        raise ValueError(f"Anchor tag {anchor_tag!r} not found.")
     
     if match_index >= len(matches):
-        raise IndexError(f"Match Index {match_index} out of range for {tag!r} (found {len(matches)}).")
+        raise IndexError(f"Match Index {match_index} out of range for {anchor_tag!r} (found {len(matches)}).")
     
     return matches[match_index]
 
 def get_patch_index(entries: list[XmlEntry], anchor_tag, match_index, offset) -> int:
-    anchor_index = resolve_anchor(entries, anchor_tag, match_index)
+    anchor_index = _resolve_anchor(entries, anchor_tag, match_index)
     target_index = anchor_index + offset
 
     if not (0 <= target_index < len(entries)):
@@ -173,7 +176,17 @@ def get_patch_index(entries: list[XmlEntry], anchor_tag, match_index, offset) ->
         )
     return target_index
 
+def apply_patch(entries: list[XmlEntry], anchor_tag, match_index, offset, new_text) -> None:
+    patch_index = get_patch_index(entries, anchor_tag, match_index, offset)
+    target = entries[patch_index]
+    if target.tag is None:
+        raise ValueError(
+            f"Refusing to overwrite XML comment at index {patch_index} "
+            f"(anchor {anchor_tag!r} + offset {offset})."
+        )        
+    target.text = new_text
 
+# Patch Type: Add, Remove, or Edit
 
 def main():
     xml_text = read_bfga2_text_file(get_path("langEN.xml"))
