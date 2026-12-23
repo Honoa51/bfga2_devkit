@@ -67,7 +67,13 @@ def _validate_xml_wrapper(xml_text: str) -> None:
 
     if not rest.endswith(_XML_FOOTER):
         raise ValueError(f"Missing or invalid XML root closing tag; expected {_XML_FOOTER!r}")
-    
+
+def _validate_index(entries: list[XmlEntry], index: int) -> None:
+    if not isinstance(index, int):
+        raise TypeError(f"Index must be an int, got {type(index).__name__}.")
+    if not (0 <= index < len(entries)):
+        raise IndexError(f"Target index {index} out of range for {len(entries)} entries")
+
 def _parse_tag_chunk(chunk: str) -> tuple[str, str]:
     """Extract the tag and text from a stripped localization entry."""
     for i in range(0, (len(chunk) - 3) // 2 + 1):
@@ -83,6 +89,18 @@ def _parse_chunk(chunk: str) -> tuple[str | None, str]:
         return None, chunk.removeprefix("!--").removesuffix("--")
     return _parse_tag_chunk(chunk)
 
+def _resolve_anchor(entries: list[XmlEntry], anchor_tag: str, match_index: int = 0) -> int:
+    if match_index < 0:
+        raise ValueError(f"Negative match_index not permitted. got {match_index}.")
+    
+    matches = find_tag_indices(entries, anchor_tag)
+    if not matches:
+        raise ValueError(f"Anchor tag {anchor_tag!r} not found.")
+    
+    if match_index >= len(matches):
+        raise IndexError(f"Match Index {match_index} out of range for {anchor_tag!r} (found {len(matches)}).")
+    
+    return matches[match_index]
 # ==============================
 # Core Functions
 # ==============================
@@ -91,7 +109,7 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
     """
     Parse BFGA2 localization xml into an ordered list of entries.
 
-    Each entry is represented by a dictionary containing:
+    Each entry is represented by an XmlEntry containing:
         tag: Localization key, or None for an XML comment.
         text: Text content of the entry.
         
@@ -144,41 +162,23 @@ def serialize_bfga2_xml(document: LocalizationDocument) -> str:
 
     return xml_text
 
-# Main Function Experiments
-
-from bfga2_paths import get_path
-from bfga2_crypto import read_bfga2_text_file
+# ==============================
+# Localization Entry Editing
+# ==============================
 
 def find_tag_indices(entries: list[XmlEntry], tag: str) -> list[int]:
     return [i for i, entry in enumerate(entries) if entry.tag == tag]
 
-def _resolve_anchor(entries: list[XmlEntry], anchor_tag: str, match_index: int = 0) -> int:
-    if match_index < 0:
-        raise ValueError(f"Negative match_index not permitted. got {match_index}.")
-    
-    matches = find_tag_indices(entries, anchor_tag)
-    if not matches:
-        raise ValueError(f"Anchor tag {anchor_tag!r} not found.")
-    
-    if match_index >= len(matches):
-        raise IndexError(f"Match Index {match_index} out of range for {anchor_tag!r} (found {len(matches)}).")
-    
-    return matches[match_index]
-
-def get_patch_index(entries: list[XmlEntry], anchor_tag, match_index, offset) -> int:
+def get_patch_index(entries: list[XmlEntry], anchor_tag: str, match_index: int = 0, offset: int = 0) -> int:
     anchor_index = _resolve_anchor(entries, anchor_tag, match_index)
     target_index = anchor_index + offset
-
-    if not (0 <= target_index < len(entries)):
-        raise IndexError(
-            f"Target index {target_index} (anchor {anchor_index} + offset {offset}) "
-            f"out of range for {len(entries)} entries."
-        )
-    
+    _validate_index(entries, target_index)
     return target_index
 
-def modify_entry(entries: list[XmlEntry], index: int, new_text) -> None:
+
+def modify_entry(entries: list[XmlEntry], index: int, new_text: str) -> None:
     """Update the text of the XmlEntry at index."""
+    _validate_index(entries, index)
     target = entries[index]
     if target.tag is None:
         raise ValueError(f"Refusing to overwrite XML comment at index {index}.")        
@@ -186,31 +186,20 @@ def modify_entry(entries: list[XmlEntry], index: int, new_text) -> None:
 
 def insert_entry(entries: list[XmlEntry], index: int, new_entry: XmlEntry, *, after: bool = True) -> None:
     """Insert new_entry immediately after (or before) index"""
-    if not (0 <= index < len(entries)):
-        raise IndexError(f"Target index {index} out of range for {len(entries)} entries.")
+    _validate_index(entries, index)
     insert_pos = index + 1 if after else index
     entries.insert(insert_pos, new_entry)
 
-def remove_entry(entries: list[XmlEntry], target_index: int) -> XmlEntry:
+def remove_entry(entries: list[XmlEntry], index: int) -> XmlEntry:
     """Remove and return the XmlEntry at index."""
-    return entries.pop(target_index)
+    _validate_index(entries, index)
+    return entries.pop(index)
 
 # Todo: 
 #   Add Patch Types for bundling: Add, Remove, or Edit
 
-
 def main():
-    xml_text = read_bfga2_text_file(get_path("langEN.xml"))
-    eng_loc = parse_bfga2_xml(xml_text)
-
-    xml_entries = eng_loc.entries
-
-    print(xml_entries[-1])
-    print(len(xml_entries))
-
-    xml_entries.append(XmlEntry(tag="Newbie_Key", text="Newbie Values"))
-
-    print(get_patch_index(xml_entries, "Newbie_Key",0,0))
+    raise NotImplementedError
 
 
 if __name__ == "__main__":
