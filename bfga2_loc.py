@@ -4,13 +4,16 @@ Battlefleet Gothic Armada 2 modkit module.
 Processes Localization Files
 """
 from typing import TypedDict
+from dataclasses import dataclass
 
-class XmlEntry(TypedDict):
+@dataclass
+class XmlEntry:
     """Single parsed entry from a BFGA2 Lang<CODE>/xml file"""
     tag: str | None
     text: str
 
-class LocalizationDocument(TypedDict):
+@dataclass
+class LocalizationDocument:
     """Parsed BFGA2 localization XML document with language code and ordered entries"""
     lang: str
     entries: list[XmlEntry]
@@ -99,7 +102,7 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
     body = rest.removesuffix(_XML_FOOTER).removeprefix(_CRLF).removesuffix(_CRLF)
 
     if not body:
-        return {"lang": lang, "entries": []}
+        return LocalizationDocument(lang=lang, entries =[])
 
     trimmed_body = body.removeprefix(f"{_INDENT}<").removesuffix(">")
     chunks = trimmed_body.split(f">{_CRLF}{_INDENT}<")
@@ -108,21 +111,21 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
 
     for chunk in chunks:
         tag, text = _parse_chunk(chunk)
-        entries.append({"tag": tag, "text": text})
+        entries.append(XmlEntry(tag=tag, text=text))
 
-    return {"lang": lang, "entries": entries}
+    return LocalizationDocument(lang=lang, entries=entries)
 
 def serialize_bfga2_xml(document: LocalizationDocument) -> str:
     """Serialize a LocalizationDocument object back into a BFGA2 localization XML text"""
-    lang = document["lang"]
-    entries = document["entries"]
+    lang = document.lang
+    entries = document.entries
     language_line = f'{_LANG_PREFIX}{lang}{_LANG_SUFFIX}'
 
     lines: list[str] = []
 
     for entry in entries:
-        tag = entry["tag"]
-        text = entry["text"]
+        tag = entry.tag
+        text = entry.text
         if tag is None:
             lines.append(f"{_INDENT}<!--{text}-->")
         else:
@@ -145,15 +148,30 @@ from bfga2_paths import get_path
 from bfga2_crypto import read_bfga2_text_file
 
 def find_tag_indices(entries: list[XmlEntry], tag: str) -> list[int]:
-    return [i for i, entry in enumerate(entries) if entry["tag"] == tag]
+    return [i for i, entry in enumerate(entries) if entry.tag == tag]
+
+def resolve_anchor(entries: list[XmlEntry], tag: str, match_index: int = 0) -> int:
+    if match_index < 0:
+        raise ValueError(f"Negative match_index not permitted. got {match_index}.")
+    
+    matches = find_tag_indices(entries, tag)
+    if not matches:
+        raise ValueError(f"Anchor tag {tag!r} not found.")
+    
+    if match_index >= len(matches):
+        raise IndexError(f"Match Index {match_index} out of range for {tag!r} (found {len(matches)}).")
+    
+    return matches[match_index]
+
 
 def main():
     xml_text = read_bfga2_text_file(get_path("langEN.xml"))
     eng_loc = parse_bfga2_xml(xml_text)
-    xml_entries = eng_loc["entries"]
-    
+
+    xml_entries = eng_loc.entries
+
     # 1. Test a real tag from the start of the file
-    sample_tag = next(e["tag"] for e in xml_entries if e["tag"] is not None)
+    sample_tag = next(e.tag for e in xml_entries if e.tag is not None)
     found = find_tag_indices(xml_entries, sample_tag)
     print(f"Sample tag {sample_tag!r} -> indices: {found}")
 
@@ -163,7 +181,7 @@ def main():
     # 2. Check if any duplicate tags exist in langEN.xml and test one
     seen: set[str] = set()
     dup_tag = next(
-        (e["tag"] for e in xml_entries if e["tag"] is not None and (e["tag"] in seen or seen.add(e["tag"]))),
+        (e.tag for e in xml_entries if e.tag is not None and (e.tag in seen or seen.add(e.tag))),
         None,
     )
     if dup_tag:
