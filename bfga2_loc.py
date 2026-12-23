@@ -3,7 +3,7 @@ Battlefleet Gothic Armada 2 modkit module.
 
 Processes Localization Files
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 @dataclass
 class XmlEntry:
@@ -15,7 +15,7 @@ class XmlEntry:
 class LocalizationDocument:
     """Parsed BFGA2 localization XML document with language code and ordered entries"""
     lang: str
-    entries: list[XmlEntry]
+    entries: list[XmlEntry] = field(default_factory=list)
 
 # =================================================
 # Static References
@@ -162,6 +162,18 @@ def resolve_anchor(entries: list[XmlEntry], tag: str, match_index: int = 0) -> i
     
     return matches[match_index]
 
+def get_patch_index(entries: list[XmlEntry], anchor_tag, match_index, offset) -> int:
+    anchor_index = resolve_anchor(entries, anchor_tag, match_index)
+    target_index = anchor_index + offset
+
+    if not (0 <= target_index < len(entries)):
+        raise IndexError(
+            f"Target index {target_index} (anchor {anchor_index} + offset {offset}) "
+            f"out of range for {len(entries)} entries."
+        )
+    return target_index
+
+
 
 def main():
     xml_text = read_bfga2_text_file(get_path("langEN.xml"))
@@ -169,29 +181,13 @@ def main():
 
     xml_entries = eng_loc.entries
 
-    # 1. Test a real tag from the start of the file
-    sample_tag = next(e.tag for e in xml_entries if e.tag is not None)
-    found = find_tag_indices(xml_entries, sample_tag)
-    print(f"Sample tag {sample_tag!r} -> indices: {found}")
+    print(xml_entries[-1])
+    print(len(xml_entries))
 
-    for idx in found:
-        print(f"   [{idx}] {xml_entries[idx]}")
+    xml_entries.append(XmlEntry(tag="Newbie_Key", text="Newbie Values"))
 
-    # 2. Check if any duplicate tags exist in langEN.xml and test one
-    seen: set[str] = set()
-    dup_tag = next(
-        (e.tag for e in xml_entries if e.tag is not None and (e.tag in seen or seen.add(e.tag))),
-        None,
-    )
-    if dup_tag:
-        dup_indices = find_tag_indices(xml_entries, dup_tag)
-        print(f"\nDuplicate tag {dup_tag!r} -> indices: {dup_indices}")
-        for idx in dup_indices:
-            print(f"   [{idx}] {xml_entries[idx]}")
+    print(get_patch_index(xml_entries, "Newbie_Key",0,0))
 
-    # 3. Test a non-existent tag
-    missing = find_tag_indices(xml_entries, "DEFINITELY_NOT_A_REAL_TAG_123")
-    print(f"\nMissing tag -> indices: {missing}")
 
 if __name__ == "__main__":
     main()
