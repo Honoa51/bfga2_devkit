@@ -3,7 +3,6 @@ Battlefleet Gothic Armada 2 modkit module.
 
 Processes Localization Files
 """
-from typing import TypedDict
 from dataclasses import dataclass
 
 @dataclass
