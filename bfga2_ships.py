@@ -207,64 +207,66 @@ def main():
 
     ships = parse_ships(raw_ships)
 
-    print(f"Parsed {len(ships)} ships successfully!")
+    # print(f"Parsed {len(ships)} ships successfully!")
 
-    # verify round-trip fidelity
-    mismatches = [
-        ship.unitname
-        for raw, ship in zip(raw_ships, ships)
-        if serialize_ship(ship) != raw
-    ]
-    print(f"Round-trip mismatches: {len(mismatches)}")
-    if mismatches:
-        print("First Mismatch:", mismatches[0])
+    # # verify round-trip fidelity
+    # mismatches = [
+    #     ship.unitname
+    #     for raw, ship in zip(raw_ships, ships)
+    #     if serialize_ship(ship) != raw
+    # ]
+    # print(f"Round-trip mismatches: {len(mismatches)}")
+    # if mismatches:
+    #     print("First Mismatch:", mismatches[0])
 
-    re_parsed_mismatches = [
-        ship.unitname
-        for ship in ships
-        if parse_ship(serialize_ship(ship)) != ship
-    ]
-    print(f"Structural tree mismatches: {len(re_parsed_mismatches)}")
+    # re_parsed_mismatches = [
+    #     ship.unitname
+    #     for ship in ships
+    #     if parse_ship(serialize_ship(ship)) != ship
+    # ]
+    # print(f"Structural tree mismatches: {len(re_parsed_mismatches)}")
     
-    non_sequential_ids = 0
-    order_only_diffs = 0
-    other_diffs: list[str] = []
+    # non_sequential_ids = 0
+    # order_only_diffs = 0
+    # other_diffs: list[str] = []
 
-    for raw in raw_ships:
-        if not raw.get("unitname") or not raw.get("schema"):
-            continue
-        ship = parse_ship(raw)
-        rebuilt = serialize_ship(ship)
+    # for raw in raw_ships:
+    #     if not raw.get("unitname") or not raw.get("schema"):
+    #         continue
+    #     ship = parse_ship(raw)
+    #     rebuilt = serialize_ship(ship)
 
-        ids = [r["id"] for r in raw["schema"]]
-        if ids != list(range(len(ids))):
-            non_sequential_ids += 1
+    #     ids = [r["id"] for r in raw["schema"]]
+    #     if ids != list(range(len(ids))):
+    #         non_sequential_ids += 1
 
-        if rebuilt != raw:
-            # Compare rows ignoring row order and numeric id/idparent values
-            raw_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in raw["schema"])
-            reb_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in rebuilt["schema"])
-            if raw_nodes == reb_nodes and {k: v for k, v in raw.items() if k != "schema"} == {k: v for k, v in rebuilt.items() if k != "schema"}:
-                order_only_diffs += 1
-            else:
-                other_diffs.append(raw["unitname"])
+    #     if rebuilt != raw:
+    #         # Compare rows ignoring row order and numeric id/idparent values
+    #         raw_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in raw["schema"])
+    #         reb_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in rebuilt["schema"])
+    #         if raw_nodes == reb_nodes and {k: v for k, v in raw.items() if k != "schema"} == {k: v for k, v in rebuilt.items() if k != "schema"}:
+    #             order_only_diffs += 1
+    #         else:
+    #             other_diffs.append(raw["unitname"])
 
-    print(f"Non-sequential raw IDs: {non_sequential_ids}/232")
-    print(f"Purely row-order / ID-numbering diffs: {order_only_diffs}/232")
-    print(f"Any other field diffs ({len(other_diffs)}): {other_diffs[:5]}")
+    # print(f"Non-sequential raw IDs: {non_sequential_ids}/232")
+    # print(f"Purely row-order / ID-numbering diffs: {order_only_diffs}/232")
+    # print(f"Any other field diffs ({len(other_diffs)}): {other_diffs[:5]}")
 
-    sample_raw = next(r for r in raw_ships if r.get("unitname") == "AdeptusMechanicus_Battleship_ArkMechanicus")
-    sample_reb = serialize_ship(parse_ship(sample_raw))
+    # sample_raw = next(r for r in raw_ships if r.get("unitname") == "AdeptusMechanicus_Battleship_ArkMechanicus")
+    # sample_reb = serialize_ship(parse_ship(sample_raw))
 
-    print("Top-level key diff:", set(sample_raw.keys()) ^ set(sample_reb.keys()))
-    for k in sample_raw:
-        if k != "schema" and sample_raw.get(k) != sample_reb.get(k):
-            print(f"Top-level mismatch on {k!r}: raw={sample_raw.get(k)!r} vs reb={sample_reb.get(k)!r}")
+    # print("Top-level key diff:", set(sample_raw.keys()) ^ set(sample_reb.keys()))
+    # for k in sample_raw:
+    #     if k != "schema" and sample_raw.get(k) != sample_reb.get(k):
+    #         print(f"Top-level mismatch on {k!r}: raw={sample_raw.get(k)!r} vs reb={sample_reb.get(k)!r}")
 
-    for r_row, b_row in zip(sample_raw["schema"], sample_reb["schema"]):
-        if r_row != b_row:
-            print("First schema row mismatch:\n  raw:", r_row, "\n  reb:", b_row)
-            break
+    # for r_row, b_row in zip(sample_raw["schema"], sample_reb["schema"]):
+    #     if r_row != b_row:
+    #         print("First schema row mismatch:\n  raw:", r_row, "\n  reb:", b_row)
+    #         break
+
+    print(ships[1].base_hull)
 
 
 if __name__ == "__main__":
