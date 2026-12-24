@@ -94,59 +94,55 @@ def serialize_bfga2_units(ships: list[Ship]) -> str:
         "}"
     ))
 
-
-def parse_ship(raw_ship: dict) -> Ship:
-    """Convert the raw ship entry into a mutable Ship structure"""
-    schema_rows: list[dict] = raw_ship.get("schema", [])
+def _build_hull_tree(schema_rows: list[dict]) -> Component:
     if not schema_rows:
-        raise ValueError(f"Ship {raw_ship.get('unitname')!r} has an empty schema")
+        raise ValueError("Ship has an empty schema.")
+
     nodes: dict[int, Component] = {}
-    root_id: int | None = None
+    root: Component | None = None
 
     for row in schema_rows:
         node_id: int = row["id"]
+        parent_id: int = row["idparent"]
         if node_id in nodes:
-            raise ValueError(f"Duplicate schema node id {node_id}.")
+            raise ValueError(f"Duplicate schema node id {node_id}")
 
         bp = row["bp_schema_data"]
-        nodes[node_id] = Component(
+        comp = Component(
             id_schema=bp.get("idSchema", ""),
             bodypartclass=bp.get("bodypartclass", "None"),
             part_type=bp.get("partType", "")
         )
-        if row["idparent"] == -1:
-            if root_id is not None:
-                raise ValueError("Multiple root hull nodes (idparent == -1) found.")
-            root_id = node_id
-    if root_id is None:
-        raise ValueError("No root hull node (idparent == -1) found in ship schema.")
+        nodes[node_id] = comp
 
-    for row in schema_rows:
-        parent_id: int = row["idparent"]
         if parent_id == -1:
-            continue
-        if parent_id not in nodes:
-            raise KeyError(f"Broken parent link: idparent {parent_id} not found.")
+            if root is not None:
+                raise ValueError("Multiple root hull nodes (idparent == -1) found.")
+            root = comp
+        else:
+            if parent_id not in nodes:
+                raise KeyError(f"Broken or out of order parent link: idparent {parent_id}.")
+            socket_name: str = row["socket"]
+            parent = nodes[parent_id]
+            if socket_name in parent.sockets:
+                raise ValueError(f"Duplicate socket {socket_name!r} on parent id {parent_id}.")
+            parent.sockets[socket_name] = Socket(name=socket_name, mounted=comp)
+    if root is None:
+        raise ValueError("No root hull node (idparent == -1) found in ship schema.")
+    return root        
 
-        node_id = row["id"]
-        socket_name: str = row["socket"]
-        parent_comp = nodes[parent_id]
-
-        if socket_name in parent_comp.sockets:
-            raise ValueError(f"Duplicate socket {socket_name!r} on parent id {parent_id}.")
-
-        parent_comp.sockets[socket_name] = Socket(
-            name = socket_name,
-            mounted = nodes[node_id]
-        )
+def parse_ship(raw_ship: dict) -> Ship:
+    """Convert the raw ship entry into a mutable Ship structure"""
+    merged = {**_PLACEHOLDER, **raw_ship}
     return Ship(
-        base_hull=nodes[root_id],
-        unitname=raw_ship.get("unitname", _PLACEHOLDER["unitname"]),
-        unitClass=raw_ship.get("unitClass", _PLACEHOLDER["unitClass"]),
-        faction=raw_ship.get("faction", _PLACEHOLDER["faction"]),
-        tonnage=raw_ship.get("tonnage", _PLACEHOLDER["tonnage"]),        
-        effects=list(raw_ship.get("effects", _PLACEHOLDER["effects"])),
-        miniature=raw_ship.get("miniature", _PLACEHOLDER["miniature"])
+        # base_hull=nodes[root_id],
+        base_hull=_build_hull_tree(merged["schema"]),
+        unitname=merged["unitname"],
+        unitClass=merged["unitClass"],
+        faction=merged["faction"],
+        tonnage=merged["tonnage"],   
+        effects=list(merged["effects"]),
+        miniature=merged["miniature"],
     )
 
 def serialize_ship(ship: Ship) -> dict:
@@ -246,6 +242,19 @@ def main():
     print(f"Non-sequential raw IDs: {non_sequential_ids}/232")
     print(f"Purely row-order / ID-numbering diffs: {order_only_diffs}/232")
     print(f"Any other field diffs ({len(other_diffs)}): {other_diffs[:5]}")
+
+    sample_raw = next(r for r in raw_ships if r.get("unitname") == "AdeptusMechanicus_Battleship_ArkMechanicus")
+    sample_reb = serialize_ship(parse_ship(sample_raw))
+
+    print("Top-level key diff:", set(sample_raw.keys()) ^ set(sample_reb.keys()))
+    for k in sample_raw:
+        if k != "schema" and sample_raw.get(k) != sample_reb.get(k):
+            print(f"Top-level mismatch on {k!r}: raw={sample_raw.get(k)!r} vs reb={sample_reb.get(k)!r}")
+
+    for r_row, b_row in zip(sample_raw["schema"], sample_reb["schema"]):
+        if r_row != b_row:
+            print("First schema row mismatch:\n  raw:", r_row, "\n  reb:", b_row)
+            break
 
 
 if __name__ == "__main__":
