@@ -50,11 +50,11 @@ class Socket:
     
 @dataclass
 class Ship:
-    unitname: str
-    unitClass: str
-    faction: str
-    tonnage: str
     base_hull: Component
+    unitname: str = ""
+    unitClass: str = "None"
+    faction: str = "NONE"
+    tonnage: str = "ESCORT"    
     effects: list = field(default_factory=list)
     miniature: str = "None"
     name: str | None = None
@@ -74,7 +74,7 @@ def extract_bfga2_units(raw_text: str) -> list[dict]:
 
 _CRLF = "\r\n"
 
-def serialize_bfga2_units(ships: list[Ship], *, indent: int | str | None = "\t") -> str:
+def serialize_bfga2_units(ships: list[Ship]) -> str:
     unit_dicts = [
         _PLACEHOLDER,
         *(serialize_ship(ship) for ship in ships)
@@ -140,11 +140,11 @@ def parse_ship(raw_ship: dict) -> Ship:
             mounted = nodes[node_id]
         )
     return Ship(
+        base_hull=nodes[root_id],
         unitname=raw_ship.get("unitname", _PLACEHOLDER["unitname"]),
         unitClass=raw_ship.get("unitClass", _PLACEHOLDER["unitClass"]),
         faction=raw_ship.get("faction", _PLACEHOLDER["faction"]),
-        tonnage=raw_ship.get("tonnage", _PLACEHOLDER["tonnage"]),
-        base_hull=nodes[root_id],
+        tonnage=raw_ship.get("tonnage", _PLACEHOLDER["tonnage"]),        
         effects=list(raw_ship.get("effects", _PLACEHOLDER["effects"])),
         miniature=raw_ship.get("miniature", _PLACEHOLDER["miniature"])
     )
@@ -153,7 +153,7 @@ def serialize_ship(ship: Ship) -> dict:
     schema_rows: list[dict] = []
     next_id = 0
 
-    def emit(comp: Component, parent_id: int, socket_name: str) -> None:
+    def schema_tree(comp: Component, parent_id: int, socket_name: str) -> None:
         nonlocal next_id
         my_id = next_id
         next_id += 1
@@ -170,9 +170,9 @@ def serialize_ship(ship: Ship) -> dict:
         })
         for sock in comp.sockets.values():
             if sock.mounted is not None:
-                emit(sock.mounted, my_id, sock.name)
+                schema_tree(sock.mounted, my_id, sock.name)
 
-    emit(ship.base_hull, parent_id=-1, socket_name="None")
+    schema_tree(ship.base_hull, parent_id=-1, socket_name="None")
 
     return{
         "unitname": ship.unitname,
