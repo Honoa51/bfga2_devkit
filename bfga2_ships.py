@@ -5,7 +5,7 @@ Parses UnitSchema JSON data and builds ship prototypes and assemblies.
 """
 from dataclasses import dataclass, field
 import json
-
+from itertools import count
 # =============================
 # Constants
 # =============================
@@ -187,16 +187,19 @@ def serialize_ship(ship: Ship) -> dict:
         "miniature": ship.miniature
     }
 
-
-from itertools import count
-
-import bfga2_crypto
-from bfga2_paths import get_path
-
+# =============================
+# Convenience Functions
+# =============================
 
 def parse_ships(raw_ships: list[dict]) -> list[Ship]:
     return [parse_ship(raw) for raw in raw_ships]
 
+# =============================
+# Main Function
+# =============================
+
+import bfga2_crypto
+from bfga2_paths import get_path
 
 def main():
     raw_text = bfga2_crypto.read_bfga2_text_file(get_path("UnitSchemaOfficial.json"))
