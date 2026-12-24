@@ -6,6 +6,7 @@ Parses UnitSchema JSON data and builds ship prototypes and assemblies.
 from dataclasses import dataclass, field
 import json
 from itertools import count
+from collections.abc import Iterator
 # =============================
 # Constants
 # =============================
@@ -21,16 +22,6 @@ _PLACEHOLDER = {
     "schema": [],
     "effects": [],
     "miniature": "None"
-}
-
-_WEAPON_ARCS: dict[str, tuple[str, int]] = {
-    "Weapon_Angle_Side_Front": ("Forward", 10),
-    "Weapon_Angle_Side_Front_90": ("Forward", 90),
-    "Weapon_Angle_Side_Front_270": ("Forward", 270),
-    "Weapon_Angle_Side_SideFront_180": ("Forward", 180),
-    "Weapon_Angle_Side_Side_90": ("Side", 90),
-    "Weapon_Angle_Side_LeftRightSide_90": ("Side", 180),
-    "Weapon_Angle_Side_360": ("Forward", 360),
 }
 
 # =============================
@@ -58,11 +49,6 @@ class ShipSchema:
     tonnage: str = "ESCORT"    
     effects: list = field(default_factory=list)
     miniature: str = "None"
-
-# Todo: 
-# Add support for ship display name
-# Add support for socket firing arc
-# Add support for prototype component reference
 
 # =============================
 # Private Helper Functions
@@ -197,6 +183,10 @@ def serialize_ship(ship: ShipSchema) -> dict:
 def parse_ships(raw_ships: list[dict]) -> list[ShipSchema]:
     return [parse_ship(raw) for raw in raw_ships]
 
+# =============================
+# Ship Navigation
+# =============================
+
 def resolve_socket(ship: ShipSchema, *socket_path: str) -> SchemaSocket:
     """Walk from ship.base_hull through mounted components to a target Socket."""
     # Usage:
@@ -221,8 +211,6 @@ def resolve_socket(ship: ShipSchema, *socket_path: str) -> SchemaSocket:
     assert socket is not None
     return socket
 
-from collections.abc import Iterator
-
 def iter_sockets(ship: ShipSchema, *, leaves_only: bool = False) -> Iterator[tuple[tuple[str, ...], SchemaSocket]]:
     """Yield (socket_path, Socket) pairs across the entire ship tree depth-first."""
     # Usage:# 
@@ -241,85 +229,12 @@ def iter_sockets(ship: ShipSchema, *, leaves_only: bool = False) -> Iterator[tup
 
     yield from walk(ship.base_hull, ())
 
-
 # =============================
 # Main Function
 # =============================
 
-import bfga2_crypto
-from bfga2_paths import get_path
-
 def main():
-    raw_text = bfga2_crypto.read_bfga2_text_file(get_path("UnitSchemaOfficial.json"))
-    raw_ships = extract_bfga2_units(raw_text)
-
-    ships = parse_ships(raw_ships)
-
-    # Visit every leaf socket (weapons, launch bays, turrets, empty hardpoints)
-    for path, sock in iter_sockets(ships[0], leaves_only=True):
-        print(" -> ".join(path), "|", sock.mounted.part_type if sock.mounted else "EMPTY")
-
-
-    # print(f"Parsed {len(ships)} ships successfully!")
-
-    # # verify round-trip fidelity
-    # mismatches = [
-    #     ship.unitname
-    #     for raw, ship in zip(raw_ships, ships)
-    #     if serialize_ship(ship) != raw
-    # ]
-    # print(f"Round-trip mismatches: {len(mismatches)}")
-    # if mismatches:
-    #     print("First Mismatch:", mismatches[0])
-
-    # re_parsed_mismatches = [
-    #     ship.unitname
-    #     for ship in ships
-    #     if parse_ship(serialize_ship(ship)) != ship
-    # ]
-    # print(f"Structural tree mismatches: {len(re_parsed_mismatches)}")
-    
-    # non_sequential_ids = 0
-    # order_only_diffs = 0
-    # other_diffs: list[str] = []
-
-    # for raw in raw_ships:
-    #     if not raw.get("unitname") or not raw.get("schema"):
-    #         continue
-    #     ship = parse_ship(raw)
-    #     rebuilt = serialize_ship(ship)
-
-    #     ids = [r["id"] for r in raw["schema"]]
-    #     if ids != list(range(len(ids))):
-    #         non_sequential_ids += 1
-
-    #     if rebuilt != raw:
-    #         # Compare rows ignoring row order and numeric id/idparent values
-    #         raw_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in raw["schema"])
-    #         reb_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in rebuilt["schema"])
-    #         if raw_nodes == reb_nodes and {k: v for k, v in raw.items() if k != "schema"} == {k: v for k, v in rebuilt.items() if k != "schema"}:
-    #             order_only_diffs += 1
-    #         else:
-    #             other_diffs.append(raw["unitname"])
-
-    # print(f"Non-sequential raw IDs: {non_sequential_ids}/232")
-    # print(f"Purely row-order / ID-numbering diffs: {order_only_diffs}/232")
-    # print(f"Any other field diffs ({len(other_diffs)}): {other_diffs[:5]}")
-
-    # sample_raw = next(r for r in raw_ships if r.get("unitname") == "AdeptusMechanicus_Battleship_ArkMechanicus")
-    # sample_reb = serialize_ship(parse_ship(sample_raw))
-
-    # print("Top-level key diff:", set(sample_raw.keys()) ^ set(sample_reb.keys()))
-    # for k in sample_raw:
-    #     if k != "schema" and sample_raw.get(k) != sample_reb.get(k):
-    #         print(f"Top-level mismatch on {k!r}: raw={sample_raw.get(k)!r} vs reb={sample_reb.get(k)!r}")
-
-    # for r_row, b_row in zip(sample_raw["schema"], sample_reb["schema"]):
-    #     if r_row != b_row:
-    #         print("First schema row mismatch:\n  raw:", r_row, "\n  reb:", b_row)
-    #         break
-
-
+    raise NotImplementedError
 
 if __name__ == "__main__":
     main()
