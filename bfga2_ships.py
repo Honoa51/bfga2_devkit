@@ -63,12 +63,14 @@ class Ship:
 # Core Functions
 # =============================
 
-def extract_unit_schema_json(raw_text: str) -> list[dict]:
+def extract_bfga2_units(raw_text: str) -> list[dict]:
     start = raw_text.find("[")
     last_comma = raw_text.rfind(",")
     if start == -1 or last_comma == -1 or last_comma < start:
         raise ValueError("Could not locate unit schema json array or trailing comma.")
-    return json.loads(raw_text[start:last_comma] + "]")
+    raw_entries = json.loads(raw_text[start:last_comma] + "]")
+    trimmed_entries = [entry for entry in raw_entries if entry.get("unitname") and entry.get("schema")]
+    return trimmed_entries
 
 def parse_ship(raw_ship: dict) -> Ship:
     """Convert the raw ship entry into a mutable Ship structure"""
@@ -124,7 +126,7 @@ def parse_ship(raw_ship: dict) -> Ship:
         miniature=raw_ship.get("miniature", _PLACEHOLDER["miniature"])
     )
 
-def serialize_ship_schema(ship: Ship) -> dict:
+def serialize_ship(ship: Ship) -> dict:
     schema_rows: list[dict] = []
     next_id = 0
 
@@ -172,7 +174,7 @@ def _parse_ships_filter_placeholder(raw_ships: list[dict]) -> list[Ship]:
 
 def main():
     raw_text = bfga2_crypto.read_bfga2_text_file(get_path("UnitSchemaOfficial.json"))
-    raw_ships = extract_unit_schema_json(raw_text)
+    raw_ships = extract_bfga2_units(raw_text)
 
     ships = _parse_ships_filter_placeholder(raw_ships)
 
@@ -182,7 +184,7 @@ def main():
     mismatches = [
         ship.unitname
         for raw, ship in zip(raw_ships, ships)
-        if serialize_ship_schema(ship) != raw
+        if serialize_ship(ship) != raw
     ]
     print(f"Round-trip mismatches: {len(mismatches)}")
     if mismatches:
@@ -191,10 +193,37 @@ def main():
     re_parsed_mismatches = [
         ship.unitname
         for ship in ships
-        if parse_ship(serialize_ship_schema(ship)) != ship
+        if parse_ship(serialize_ship(ship)) != ship
     ]
     print(f"Structural tree mismatches: {len(re_parsed_mismatches)}")
     
+    non_sequential_ids = 0
+    order_only_diffs = 0
+    other_diffs: list[str] = []
+
+    for raw in raw_ships:
+        if not raw.get("unitname") or not raw.get("schema"):
+            continue
+        ship = parse_ship(raw)
+        rebuilt = serialize_ship(ship)
+
+        ids = [r["id"] for r in raw["schema"]]
+        if ids != list(range(len(ids))):
+            non_sequential_ids += 1
+
+        if rebuilt != raw:
+            # Compare rows ignoring row order and numeric id/idparent values
+            raw_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in raw["schema"])
+            reb_nodes = sorted((r["socket"], tuple(sorted(r["bp_schema_data"].items()))) for r in rebuilt["schema"])
+            if raw_nodes == reb_nodes and {k: v for k, v in raw.items() if k != "schema"} == {k: v for k, v in rebuilt.items() if k != "schema"}:
+                order_only_diffs += 1
+            else:
+                other_diffs.append(raw["unitname"])
+
+    print(f"Non-sequential raw IDs: {non_sequential_ids}/232")
+    print(f"Purely row-order / ID-numbering diffs: {order_only_diffs}/232")
+    print(f"Any other field diffs ({len(other_diffs)}): {other_diffs[:5]}")
+
 
 if __name__ == "__main__":
     main()
