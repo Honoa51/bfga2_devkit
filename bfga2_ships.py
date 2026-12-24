@@ -194,6 +194,51 @@ def serialize_ship(ship: Ship) -> dict:
 def parse_ships(raw_ships: list[dict]) -> list[Ship]:
     return [parse_ship(raw) for raw in raw_ships]
 
+def resolve_socket(ship: Ship, *socket_path: str) -> Socket:
+    """Walk from ship.base_hull through mounted components to a target Socket."""
+    # Usage:
+    #   deck_sock = resolve_socket(ship, "Deck")
+    #   nova_sock = resolve_socket(ship, "Prow", "NovaArtillery")
+    #   nova_sock.mounted = new_nova_component
+    if not socket_path:
+        raise ValueError("Must provide at least one socket name.")
+
+    current = ship.base_hull
+    socket: Socket | None = None
+
+    for depth, socket_name in enumerate(socket_path):
+        if socket_name not in current.sockets:
+            raise KeyError(f"Socket {socket_name!r} not found at path {socket_path[:depth+1]}")
+        socket = current.sockets[socket_name]
+
+        if depth < len(socket_path) -1:
+            if socket.mounted is None:
+                raise ValueError(f"Cannot traverse past unmounted socket {socket_name!r}")
+            current = socket.mounted
+    assert socket is not None
+    return socket
+
+from collections.abc import Iterator
+
+def iter_sockets(ship: Ship, *, leaves_only: bool = False) -> Iterator[tuple[tuple[str, ...], Socket]]:
+    """Yield (socket_path, Socket) pairs across the entire ship tree depth-first."""
+    # Usage:# 
+    #   Visit every leaf socket (weapons, launch bays, turrets, empty hardpoints)
+    #   for path, sock in iter_sockets(ship, leaves_only=True):
+    #       print(" -> ".join(path), "|", sock.mounted.part_type if sock.mounted else "EMPTY")
+
+    def walk(comp: Component, prefix: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], Socket]]:
+        for sock in comp.sockets.values():
+            path = (*prefix, sock.name)
+            has_children = sock.mounted is not None and bool(sock.mounted.sockets)
+            if not leaves_only or not has_children:
+                yield path, sock
+            if sock.mounted is not None:
+                yield from walk(sock.mounted, path)
+
+    yield from walk(ship.base_hull, ())
+
+
 # =============================
 # Main Function
 # =============================
@@ -206,6 +251,11 @@ def main():
     raw_ships = extract_bfga2_units(raw_text)
 
     ships = parse_ships(raw_ships)
+
+    # Visit every leaf socket (weapons, launch bays, turrets, empty hardpoints)
+    for path, sock in iter_sockets(ships[0], leaves_only=True):
+        print(" -> ".join(path), "|", sock.mounted.part_type if sock.mounted else "EMPTY")
+
 
     # print(f"Parsed {len(ships)} ships successfully!")
 
@@ -266,7 +316,6 @@ def main():
     #         print("First schema row mismatch:\n  raw:", r_row, "\n  reb:", b_row)
     #         break
 
-    print(ships[1].base_hull)
 
 
 if __name__ == "__main__":
