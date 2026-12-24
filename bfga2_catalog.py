@@ -55,14 +55,6 @@ def _build_index(entries: list[dict], key: str) -> dict[str, list[dict]]:
         index.setdefault(entry[key], []).append(entry)
     return index
 
-def _get_index_entry(index: dict, key, field: str | None = None, pos: int = 0):
-    """Retrieve an entry from an index built by _build_index()."""
-    entries = index.get(key)
-    if not entries:
-        return None
-    entry = entries[pos]
-    return entry[field] if field else entry
-
 def _clean_bp_path(raw_type: str) -> str:
     raw_type = raw_type.strip()
     if raw_type.startswith("BlueprintGeneratedClass'") and raw_type.endswith("'"):
@@ -260,16 +252,23 @@ def load_ship_catalog() -> dict:
     Returns a dictionary indexed by ship statistics identifier.
     """
     loc_index = load_localization_index()
-
     ship_stats = load_bfga2_csv(get_path("UnitStatsOfficial.csv"))
-
     return build_ship_catalog(ship_stats, loc_index)
 
 def load_catalogs() -> dict:
     """Load and build all weapon, armament, battery, and ship catalogs."""
-    loc_index = load_localization_index()
-    weapons = load_weapon_catalogs()
-    ships = load_ship_catalog()
+    lang_en = load_bfga2_xml(get_path("langEN.xml"))
+    loc_index = _build_loc_index(lang_en.entries)
+
+    weapon_stats = load_bfga2_csv(get_path("ArmamentStatsOfficial.csv"))
+    armament_schema = load_bfga2_csv(get_path("ArmamentSchemaOfficial.csv"))
+    battery_schema = load_bfga2_csv(get_path("BatterySchemaOfficial.csv"))
+
+    weapons = build_weapon_catalogs(weapon_stats, armament_schema, battery_schema, loc_index)
+
+    ship_stats = load_bfga2_csv(get_path("UnitStatsOfficial.csv"))
+
+    ships = build_ship_catalog(ship_stats, loc_index)
 
     return {
         **weapons,
