@@ -72,25 +72,6 @@ def _clean_bp_path(raw_type: str) -> str:
 def _short_bp_name(bp_path: str) -> str:
     return _clean_bp_path(bp_path).rsplit("/", 1)[-1].split(".", 1)[0]
 
-def _validate_lang(lang: str) -> None:
-    if lang not in _LANG_TO_FILE_CODE:
-        valid = ", ".join(sorted(_LANG_TO_FILE_CODE))
-        raise ValueError(f"Unsupported language {lang!r}. Expected one of: {valid}")
-
-def _get_lang_xml_stem(lang: str) -> str:
-    _validate_lang(lang)
-    return f"{_LANG_FILE_PREFIX}{_LANG_TO_FILE_CODE[lang]}.xml"
-
-def _get_lang_xml_code(filepath: str | Path) -> str:
-    stem = Path(filepath).stem # e.g.,  "LangCHN.xml" -> "LangCHN"
-    if not stem.startswith(_LANG_FILE_PREFIX):
-        raise ValueError(f"Expected filename starting with {_LANG_FILE_PREFIX}, got {Path(filepath).name!r}")
-    file_code = stem.removeprefix(_LANG_FILE_PREFIX)
-    if file_code not in _FILE_CODE_TO_LANG:
-        valid = ", ".join(sorted(_FILE_CODE_TO_LANG))
-        raise ValueError(f"Unsupported file language code {file_code!r}. Expected one of: {valid}")
-    return _FILE_CODE_TO_LANG[file_code]
-
 # ======================================
 # Public Parsers and File Loaders
 # ======================================
@@ -125,7 +106,8 @@ def build_weapon_catalog(weapon_stats: list[dict], loc_index: dict) -> dict:
     catalog = {}
     for weapon in weapon_stats:
         stat_id = weapon["..."]
-        name = _get_index_entry(loc_index, f"{stat_id}_01_01", "text")
+        # name = _get_index_entry(loc_index, f"{stat_id}_01_01", "text")
+        name = _get_loc_text(loc_index, f"{stat_id}_01_01")
         catalog[stat_id] = {
             "name": name,
             "stats": weapon
@@ -223,7 +205,7 @@ def build_ship_catalog(ship_stats: list[dict], loc_index: dict) -> dict:
     catalog = {}
     for ship in ship_stats:
         ship_id = ship["..."]
-        name = _get_index_entry(loc_index, ship["LocaNameKey"], "text")
+        name = _get_loc_text(loc_index, ship["LocaNameKey"])
         catalog[ship_id] = {
             "name": name,
             "stats": ship
@@ -234,7 +216,13 @@ def build_ship_catalog(ship_stats: list[dict], loc_index: dict) -> dict:
 # Loader Functions
 # ==================================================
 
-def _build_loc_index(entries: list[bfga2_loc.XmlEntry], key: str):
+def _get_loc_text(loc_index: dict[str, list[bfga2_loc.XmlEntry]], key: str, match_index: int = 0) -> str | None:
+    entries = loc_index.get(key)
+    if not entries or match_index >= len(entries):
+        return None
+    return entries[match_index].text
+
+def _build_loc_index(entries: list[bfga2_loc.XmlEntry]):
     tag_map: dict[str, list[bfga2_loc.XmlEntry]] = {}
     for entry in entries:
         if entry.tag is not None:
@@ -244,8 +232,7 @@ def _build_loc_index(entries: list[bfga2_loc.XmlEntry], key: str):
 def load_localization_index() -> dict[str, list[bfga2_loc.XmlEntry]]:
     """Load and index the active localization xml file"""
     lang_en = load_bfga2_xml(get_path("langEN.xml"))
-    return _build_loc_index(lang_en.entries, "tag")
-
+    return _build_loc_index(lang_en.entries)
 
 def load_weapon_catalogs() -> dict:
     """
