@@ -10,6 +10,8 @@ import json
 # Constants
 # =============================
 
+_CRLF = "\r\n"
+
 _PLACEHOLDER = {
     "unitname": "",
     "unitClass": "None",
@@ -60,39 +62,8 @@ class Ship:
     name: str | None = None
 
 # =============================
-# Core Functions
+# Private Helper Functions
 # =============================
-
-def extract_bfga2_units(raw_text: str) -> list[dict]:
-    start = raw_text.find("[")
-    last_comma = raw_text.rfind(",")
-    if start == -1 or last_comma == -1 or last_comma < start:
-        raise ValueError("Could not locate unit schema json array or trailing comma.")
-    raw_entries = json.loads(raw_text[start:last_comma] + "]")
-    trimmed_entries = [entry for entry in raw_entries if entry.get("unitname") and entry.get("schema")]
-    return trimmed_entries
-
-_CRLF = "\r\n"
-
-def serialize_bfga2_units(ships: list[Ship]) -> str:
-    unit_dicts = [
-        _PLACEHOLDER,
-        *(serialize_ship(ship) for ship in ships)
-    ]
-    formatted_units = [
-        "\t\t" + json.dumps(unit, indent="\t").replace("\n", f"{_CRLF}\t\t")
-        for unit in unit_dicts
-    ]
-
-    inner_body = f",{_CRLF}".join(formatted_units)
-
-    return _CRLF.join((
-        "{",
-        '\t"units: [',
-        f"{inner_body},",
-        "\t]",
-        "}"
-    ))
 
 def _build_hull_tree(schema_rows: list[dict]) -> Component:
     if not schema_rows:
@@ -131,6 +102,64 @@ def _build_hull_tree(schema_rows: list[dict]) -> Component:
         raise ValueError("No root hull node (idparent == -1) found in ship schema.")
     return root        
 
+def _flatten_hull_tree(hull: Component) -> list[dict]:
+    """Flatten a Component/Socket tree into schema rows with sequential id and idparent links."""
+    schema_rows: list[dict] = []
+    next_id = count(0)
+
+    def flatten_tree_by_id(comp: Component, parent_id: int, socket_name: str) -> None:
+        my_id = next(next_id)
+        schema_rows.append({
+            "idparent": parent_id,
+            "id": my_id,
+            "socket": socket_name,
+            "bp_schema_data": {
+                "idSchema": comp.id_schema,
+                "bodypartclass": comp.bodypartclass,
+                "partType": comp.part_type,
+                "legit": _PLACEHOLDER["legit"]
+            }
+        })
+        for sock in comp.sockets.values():
+            if sock.mounted is not None:
+                flatten_tree_by_id(sock.mounted, my_id, sock.name)
+
+    flatten_tree_by_id(hull, parent_id=-1, socket_name="None")
+    return schema_rows
+
+# =============================
+# Core Functions
+# =============================
+
+def extract_bfga2_units(raw_text: str) -> list[dict]:
+    start = raw_text.find("[")
+    last_comma = raw_text.rfind(",")
+    if start == -1 or last_comma == -1 or last_comma < start:
+        raise ValueError("Could not locate unit schema json array or trailing comma.")
+    raw_entries = json.loads(raw_text[start:last_comma] + "]")
+    trimmed_entries = [entry for entry in raw_entries if entry.get("unitname") and entry.get("schema")]
+    return trimmed_entries
+
+def compile_bfga2_units(ships: list[Ship]) -> str:
+    unit_dicts = [
+        _PLACEHOLDER,
+        *(serialize_ship(ship) for ship in ships)
+    ]
+    formatted_units = [
+        "\t\t" + json.dumps(unit, indent="\t").replace("\n", f"{_CRLF}\t\t")
+        for unit in unit_dicts
+    ]
+
+    inner_body = f",{_CRLF}".join(formatted_units)
+
+    return _CRLF.join((
+        "{",
+        '\t"units: [',
+        f"{inner_body},",
+        "\t]",
+        "}"
+    ))
+
 def parse_ship(raw_ship: dict) -> Ship:
     """Convert the raw ship entry into a mutable Ship structure"""
     merged = {**_PLACEHOLDER, **raw_ship}
@@ -146,56 +175,34 @@ def parse_ship(raw_ship: dict) -> Ship:
     )
 
 def serialize_ship(ship: Ship) -> dict:
-    schema_rows: list[dict] = []
-    next_id = 0
-
-    def schema_tree(comp: Component, parent_id: int, socket_name: str) -> None:
-        nonlocal next_id
-        my_id = next_id
-        next_id += 1
-        schema_rows.append({
-            "idparent": parent_id,
-            "id": my_id,
-            "socket": socket_name,
-            "bp_schema_data": {
-                "idSchema": comp.id_schema,
-                "bodypartclass": comp.bodypartclass,
-                "partType": comp.part_type,
-                "legit": _PLACEHOLDER["legit"]
-            }
-        })
-        for sock in comp.sockets.values():
-            if sock.mounted is not None:
-                schema_tree(sock.mounted, my_id, sock.name)
-
-    schema_tree(ship.base_hull, parent_id=-1, socket_name="None")
-
+    """Serialize a mutable Ship structure back into a raw ship dictionary."""
     return{
         "unitname": ship.unitname,
         "unitClass": ship.unitClass,
         "faction": ship.faction,
         "tonnage": ship.tonnage,
         "legit": _PLACEHOLDER["legit"],
-        "schema": schema_rows,
+        "schema": _flatten_hull_tree(ship.base_hull),
         "effects": list(ship.effects),
         "miniature": ship.miniature
     }
 
+
+from itertools import count
+
 import bfga2_crypto
 from bfga2_paths import get_path
 
-def _parse_ships_filter_placeholder(raw_ships: list[dict]) -> list[Ship]:
-    return [
-        parse_ship(raw)
-        for raw in raw_ships
-        if raw.get("unitname") and raw.get("schema")
-    ]
+
+def parse_ships(raw_ships: list[dict]) -> list[Ship]:
+    return [parse_ship(raw) for raw in raw_ships]
+
 
 def main():
     raw_text = bfga2_crypto.read_bfga2_text_file(get_path("UnitSchemaOfficial.json"))
     raw_ships = extract_bfga2_units(raw_text)
 
-    ships = _parse_ships_filter_placeholder(raw_ships)
+    ships = parse_ships(raw_ships)
 
     print(f"Parsed {len(ships)} ships successfully!")
 
