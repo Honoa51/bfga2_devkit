@@ -6,18 +6,17 @@ Builds lookup indexes, and resolves relationships between
 weapon statistics, armament schemas, battery schemas, and ship statistics.
 """
 
-from bfga2_paths import get_path
-from bfga2_loc import LocalizationDocument, XmlEntry
-
 from pathlib import Path
 import csv
 import io
-import bfga2_crypto
 
+from bfga2_paths import get_path
+import bfga2_crypto
+import bfga2_loc
 # =================================================
 # Static References
 # =================================================
-_LANG_FILE_PREFIX = "Lang"
+_LANG_FILE_PREFIX = "lang"
 
 _LANG_TO_FILE_CODE: dict[str, str] = {
     "en": "EN",
@@ -32,13 +31,6 @@ _FILE_CODE_TO_LANG: dict[str, str] = {
     file_code: lang for lang, file_code in _LANG_TO_FILE_CODE.items()
 }
 
-_XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>\r\n'
-_XML_ROOT_OPEN_PREFIX = '<root short_language="'
-_XML_ROOT_OPEN_SUFFIX = '">\r\n'
-_XML_ENTRY_INDENT = "   "
-_XML_ENTRY_SEP = f">\r\n{_XML_ENTRY_INDENT}<"
-_XML_ROOT_CLOSE = '\r\n</root>'
-
 # Dev-notes
 # Ship: LocaNameKey
 # _{line}_{variation}
@@ -51,21 +43,6 @@ _XML_ROOT_CLOSE = '\r\n</root>'
 # ==================================================
 # Helper Functions
 # ==================================================
-
-def _parse_tag_chunk(chunk: str) -> tuple[str, str]:
-    """Extract the tag and text from a stripped localization entry."""
-    for i in range(0, (len(chunk) - 3) // 2 + 1):
-        tag_candidate = chunk[:i]
-        if chunk.startswith(tag_candidate + ">") and chunk.endswith("</" + tag_candidate):
-            text = chunk.removeprefix(tag_candidate + ">").removesuffix("</" + tag_candidate)
-            return tag_candidate, text
-    raise ValueError(f"Could not find matching tag and delimiters in {chunk!r}")
-
-def _parse_chunk(chunk: str) -> tuple[str | None, str]:
-    """Parse a single stripped localization entry. Returns (tag, text) for a standard entry, or (None, text) for an XML comment."""
-    if chunk.startswith("!--") and chunk.endswith("--"):
-        return None, chunk.removeprefix("!--").removesuffix("--")
-    return _parse_tag_chunk(chunk)
 
 def _parse_csv(text: str) -> list[dict[str, str]]:
     """Parse csv text into a list of row dictionaries"""
@@ -100,11 +77,11 @@ def _validate_lang(lang: str) -> None:
         valid = ", ".join(sorted(_LANG_TO_FILE_CODE))
         raise ValueError(f"Unsupported language {lang!r}. Expected one of: {valid}")
 
-def get_lang_xml_stem(lang: str) -> str:
+def _get_lang_xml_stem(lang: str) -> str:
     _validate_lang(lang)
     return f"{_LANG_FILE_PREFIX}{_LANG_TO_FILE_CODE[lang]}.xml"
 
-def get_lang_xml_code(filepath: str | Path) -> str:
+def _get_lang_xml_code(filepath: str | Path) -> str:
     stem = Path(filepath).stem # e.g.,  "LangCHN.xml" -> "LangCHN"
     if not stem.startswith(_LANG_FILE_PREFIX):
         raise ValueError(f"Expected filename starting with {_LANG_FILE_PREFIX}, got {Path(filepath).name!r}")
@@ -118,68 +95,16 @@ def get_lang_xml_code(filepath: str | Path) -> str:
 # Public Parsers and File Loaders
 # ======================================
 
-def parse_bfga2_xml(xml_text: str) -> tuple[str, list[dict]]:
-    """
-    Parse BFGA2 localization xml into an ordered list of entries.
-
-    Each entry is represented by a dictionary containing:
-        index: Position of the entry in the original localization file.
-        tag: Localization key, or None for an XML comment.
-        text: Text content of the entry.
-        
-    Preserves entry order and duplicate localization keys
-    """
-    if _XML_ROOT_OPEN_PREFIX not in xml_text:
-        raise ValueError(f"Missing {_XML_ROOT_OPEN_PREFIX}...\"> tag in XML")
-
-    after_prefix = xml_text.split(_XML_ROOT_OPEN_PREFIX, 1)[1]
-
-    lang, rest = after_prefix.split(_XML_ROOT_OPEN_SUFFIX,1)
-    _validate_lang(lang)
-
-    body = rest.rsplit(_XML_ROOT_CLOSE, 1)[0]
-    chunks = body.strip().removeprefix("<").removesuffix(">").split(_XML_ENTRY_SEP)
-
-    entries = []
-
-    for idx, chunk in enumerate(chunks):
-        tag, text = _parse_chunk(chunk)
-        entries.append({"index": idx, "tag": tag, "text": text})
-
-    return lang, entries
-
-def serialize_bfga2_xml(entries: list[dict], lang: str = "en") -> str:
-    _validate_lang(lang)
-
-    chunks = []
-
-    for entry in entries:
-        tag = entry["tag"]
-        text = entry["text"]
-        if tag is None:
-            chunks.append(f"<!--{text}-->")
-        else:
-            chunks.append(f"<{tag}>{text}</{tag}>")
-
-    body = _XML_ENTRY_SEP.join(
-        chunk.removeprefix("<").removesuffix(">") for chunk in chunks
-    )
-    return (
-        f'{_XML_HEADER}'
-        f'{_XML_ROOT_OPEN_PREFIX}{lang}{_XML_ROOT_OPEN_SUFFIX}'
-        f'{_XML_ENTRY_INDENT}<{body}>'
-        f'{_XML_ROOT_CLOSE}'
-    )
-
 def load_bfga2_csv(csv_file) -> list[dict]:
     """Decrypt and parse a BFGA2 csv file into a list or row dictionaries"""
     text = bfga2_crypto.read_bfga2_text_file(csv_file)
     return _parse_csv(text)
 
-def load_bfga2_xml(xml_file) -> tuple[str, list[dict]]:
+def load_bfga2_xml(xml_file) -> bfga2_loc.LocalizationDoc:
     """Decrypt and parse a BFGA2 localization xml file."""
     text = bfga2_crypto.read_bfga2_text_file(xml_file)
-    return parse_bfga2_xml(text)
+    xml_collection = bfga2_loc.parse_bfga2_xml(text)
+    return xml_collection
 
 # ==================================================
 # Catalog Builder Functions
@@ -309,10 +234,18 @@ def build_ship_catalog(ship_stats: list[dict], loc_index: dict) -> dict:
 # Loader Functions
 # ==================================================
 
-def load_localization_index() -> dict[str, list[dict]]:
+def _build_loc_index(entries: list[bfga2_loc.XmlEntry], key: str):
+    tag_map: dict[str, list[bfga2_loc.XmlEntry]] = {}
+    for entry in entries:
+        if entry.tag is not None:
+            tag_map.setdefault(entry.tag, []).append(entry)
+    return tag_map
+
+def load_localization_index() -> dict[str, list[bfga2_loc.XmlEntry]]:
     """Load and index the active localization xml file"""
-    entries = load_bfga2_xml(get_path("langEN.xml"))[1]
-    return _build_index(entries, "tag")
+    lang_en = load_bfga2_xml(get_path("langEN.xml"))
+    return _build_loc_index(lang_en.entries, "tag")
+
 
 def load_weapon_catalogs() -> dict:
     """

@@ -12,7 +12,7 @@ class XmlEntry:
     text: str
 
 @dataclass
-class LocalizationDocument:
+class LocalizationDoc:
     """Parsed BFGA2 localization XML document with language code and ordered entries"""
     lang: str
     entries: list[XmlEntry] = field(default_factory=list)
@@ -105,7 +105,7 @@ def _resolve_anchor(entries: list[XmlEntry], anchor_tag: str, match_index: int =
 # Core Functions
 # ==============================
 
-def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
+def parse_bfga2_xml(xml_text: str) -> LocalizationDoc:
     """
     Parse BFGA2 localization xml into an ordered list of entries.
 
@@ -122,7 +122,7 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
     body = rest.removesuffix(_XML_FOOTER).removeprefix(_CRLF).removesuffix(_CRLF)
 
     if not body:
-        return LocalizationDocument(lang=lang, entries =[])
+        return LocalizationDoc(lang=lang, entries =[])
 
     trimmed_body = body.removeprefix(f"{_INDENT}<").removesuffix(">")
     chunks = trimmed_body.split(f">{_CRLF}{_INDENT}<")
@@ -133,9 +133,9 @@ def parse_bfga2_xml(xml_text: str) -> LocalizationDocument:
         tag, text = _parse_chunk(chunk)
         entries.append(XmlEntry(tag=tag, text=text))
 
-    return LocalizationDocument(lang=lang, entries=entries)
+    return LocalizationDoc(lang=lang, entries=entries)
 
-def serialize_bfga2_xml(document: LocalizationDocument) -> str:
+def serialize_bfga2_xml(document: LocalizationDoc) -> str:
     """Serialize a LocalizationDocument object back into a BFGA2 localization XML text"""
     lang = document.lang
     entries = document.entries
