@@ -1,7 +1,7 @@
 """
 Battlefleet Gothic Armada 2 modkit module.
 
-Parses UnitSchema JSON data and builds ship prototypes and assemblies.
+Parses UnitSchema JSON data and builds ship structure from UnitSchemaOfficial.json or potentially a ship dictionary (round trip).
 """
 from dataclasses import dataclass, field
 import json
