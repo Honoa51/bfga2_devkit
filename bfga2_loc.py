@@ -175,6 +175,9 @@ def get_patch_index(entries: list[XmlEntry], anchor_tag: str, match_index: int =
     _validate_index(entries, target_index)
     return target_index
 
+def get_entry(entries: list[XmlEntry], anchor_tag: str, match_index: int = 0, offset: int = 0) -> XmlEntry:
+    target_index = get_patch_index(entries, anchor_tag, match_index, offset)
+    return entries[target_index]
 
 def modify_entry(entries: list[XmlEntry], index: int, new_text: str) -> None:
     """Update the text of the XmlEntry at index."""
