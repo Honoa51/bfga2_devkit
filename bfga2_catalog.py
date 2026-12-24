@@ -13,10 +13,10 @@ import io
 from bfga2_paths import get_path
 import bfga2_crypto
 import bfga2_loc
+
 # =================================================
 # Static References
 # =================================================
-_LANG_FILE_PREFIX = "lang"
 
 _LANG_TO_FILE_CODE: dict[str, str] = {
     "en": "EN",
@@ -29,6 +29,11 @@ _LANG_TO_FILE_CODE: dict[str, str] = {
 
 _FILE_CODE_TO_LANG: dict[str, str] = {
     file_code: lang for lang, file_code in _LANG_TO_FILE_CODE.items()
+}
+
+_LOC_WEAPON_SUFFIX: dict[str, tuple[int, int]] = {
+    "type": (0,1),
+    "name": (1,1)
 }
 
 # Dev-notes
@@ -54,6 +59,10 @@ def _build_index(entries: list[dict], key: str) -> dict[str, list[dict]]:
     for entry in entries:
         index.setdefault(entry[key], []).append(entry)
     return index
+
+def _format_weapon_key(weapon_id: str, field: str):
+    line, variation = _LOC_WEAPON_SUFFIX[field]
+    return f"{weapon_id}_{line:02d}_{variation:02d}"
 
 def _clean_bp_path(raw_type: str) -> str:
     raw_type = raw_type.strip()
@@ -98,8 +107,7 @@ def build_weapon_catalog(weapon_stats: list[dict], loc_index: dict) -> dict:
     catalog = {}
     for weapon in weapon_stats:
         stat_id = weapon["..."]
-        # name = _get_index_entry(loc_index, f"{stat_id}_01_01", "text")
-        name = _get_loc_text(loc_index, f"{stat_id}_01_01")
+        name = _get_loc_text(loc_index, _format_weapon_key(stat_id, "name"))
         catalog[stat_id] = {
             "name": name,
             "stats": weapon
