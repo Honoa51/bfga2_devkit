@@ -1,0 +1,200 @@
+"""
+Battlefleet Gothic Armada 2 modkit module.
+
+Parses UnitSchema JSON data and builds ship prototypes and assemblies.
+"""
+from dataclasses import dataclass, field
+import json
+
+# =============================
+# Constants
+# =============================
+
+_PLACEHOLDER = {
+    "unitname": "",
+    "unitClass": "None",
+    "faction": "NONE",
+    "tonnage": "ESCORT",
+    "legit": "OFFICIAL",
+    "schema": [],
+    "effects": [],
+    "miniature": "None"
+}
+
+_WEAPON_ARCS: dict[str, tuple[str, int]] = {
+    "Weapon_Angle_Side_Front": ("Forward", 10),
+    "Weapon_Angle_Side_Front_90": ("Forward", 90),
+    "Weapon_Angle_Side_Front_270": ("Forward", 270),
+    "Weapon_Angle_Side_SideFront_180": ("Forward", 180),
+    "Weapon_Angle_Side_Side_90": ("Side", 90),
+    "Weapon_Angle_Side_LeftRightSide_90": ("Side", 180),
+    "Weapon_Angle_Side_360": ("Forward", 360),
+}
+
+# =============================
+# Ship Objects
+# =============================
+
+@dataclass
+class Component:
+    id_schema: str
+    bodypartclass: str
+    part_type: str = "BODYPART"
+    sockets: dict[str, Socket] = field(default_factory=dict)
+
+@dataclass
+class Socket:
+    name: str
+    arc: tuple[str, int]  | None = None
+    mounted: Component | None = None
+    
+@dataclass
+class Ship:
+    unitname: str
+    unitClass: str
+    faction: str
+    tonnage: str
+    base_hull: Component
+    effects: list = field(default_factory=list)
+    miniature: str = "None"
+    name: str | None = None
+
+# =============================
+# Core Functions
+# =============================
+
+def extract_unit_schema_json(raw_text: str) -> list[dict]:
+    start = raw_text.find("[")
+    last_comma = raw_text.rfind(",")
+    if start == -1 or last_comma == -1 or last_comma < start:
+        raise ValueError("Could not locate unit schema json array or trailing comma.")
+    return json.loads(raw_text[start:last_comma] + "]")
+
+def parse_ship(raw_ship: dict) -> Ship:
+    """Convert the raw ship entry into a mutable Ship structure"""
+    schema_rows: list[dict] = raw_ship.get("schema", [])
+    if not schema_rows:
+        raise ValueError(f"Ship {raw_ship.get('unitname')!r} has an empty schema")
+    nodes: dict[int, Component] = {}
+    root_id: int | None = None
+
+    for row in schema_rows:
+        node_id: int = row["id"]
+        if node_id in nodes:
+            raise ValueError(f"Duplicate schema node id {node_id}.")
+
+        bp = row["bp_schema_data"]
+        nodes[node_id] = Component(
+            id_schema=bp.get("idSchema", ""),
+            bodypartclass=bp.get("bodypartclass", "None"),
+            part_type=bp.get("partType", "")
+        )
+        if row["idparent"] == -1:
+            if root_id is not None:
+                raise ValueError("Multiple root hull nodes (idparent == -1) found.")
+            root_id = node_id
+    if root_id is None:
+        raise ValueError("No root hull node (idparent == -1) found in ship schema.")
+
+    for row in schema_rows:
+        parent_id: int = row["idparent"]
+        if parent_id == -1:
+            continue
+        if parent_id not in nodes:
+            raise KeyError(f"Broken parent link: idparent {parent_id} not found.")
+
+        node_id = row["id"]
+        socket_name: str = row["socket"]
+        parent_comp = nodes[parent_id]
+
+        if socket_name in parent_comp.sockets:
+            raise ValueError(f"Duplicate socket {socket_name!r} on parent id {parent_id}.")
+
+        parent_comp.sockets[socket_name] = Socket(
+            name = socket_name,
+            mounted = nodes[node_id]
+        )
+    return Ship(
+        unitname=raw_ship.get("unitname", _PLACEHOLDER["unitname"]),
+        unitClass=raw_ship.get("unitClass", _PLACEHOLDER["unitClass"]),
+        faction=raw_ship.get("faction", _PLACEHOLDER["faction"]),
+        tonnage=raw_ship.get("tonnage", _PLACEHOLDER["tonnage"]),
+        base_hull=nodes[root_id],
+        effects=list(raw_ship.get("effects", _PLACEHOLDER["effects"])),
+        miniature=raw_ship.get("miniature", _PLACEHOLDER["miniature"])
+    )
+
+def serialize_ship_schema(ship: Ship) -> dict:
+    schema_rows: list[dict] = []
+    next_id = 0
+
+    def emit(comp: Component, parent_id: int, socket_name: str) -> None:
+        nonlocal next_id
+        my_id = next_id
+        next_id += 1
+        schema_rows.append({
+            "idparent": parent_id,
+            "id": my_id,
+            "socket": socket_name,
+            "bp_schema_data": {
+                "idSchema": comp.id_schema,
+                "bodypartclass": comp.bodypartclass,
+                "partType": comp.part_type,
+                "legit": _PLACEHOLDER["legit"]
+            }
+        })
+        for sock in comp.sockets.values():
+            if sock.mounted is not None:
+                emit(sock.mounted, my_id, sock.name)
+
+    emit(ship.base_hull, parent_id=-1, socket_name="None")
+
+    return{
+        "unitname": ship.unitname,
+        "unitClass": ship.unitClass,
+        "faction": ship.faction,
+        "tonnage": ship.tonnage,
+        "legit": _PLACEHOLDER["legit"],
+        "schema": schema_rows,
+        "effects": list(ship.effects),
+        "miniature": ship.miniature
+    }
+
+import bfga2_crypto
+from bfga2_paths import get_path
+
+def _parse_ships_filter_placeholder(raw_ships: list[dict]) -> list[Ship]:
+    return [
+        parse_ship(raw)
+        for raw in raw_ships
+        if raw.get("unitname") and raw.get("schema")
+    ]
+
+def main():
+    raw_text = bfga2_crypto.read_bfga2_text_file(get_path("UnitSchemaOfficial.json"))
+    raw_ships = extract_unit_schema_json(raw_text)
+
+    ships = _parse_ships_filter_placeholder(raw_ships)
+
+    print(f"Parsed {len(ships)} ships successfully!")
+
+    # verify round-trip fidelity
+    mismatches = [
+        ship.unitname
+        for raw, ship in zip(raw_ships, ships)
+        if serialize_ship_schema(ship) != raw
+    ]
+    print(f"Round-trip mismatches: {len(mismatches)}")
+    if mismatches:
+        print("First Mismatch:", mismatches[0])
+
+    re_parsed_mismatches = [
+        ship.unitname
+        for ship in ships
+        if parse_ship(serialize_ship_schema(ship)) != ship
+    ]
+    print(f"Structural tree mismatches: {len(re_parsed_mismatches)}")
+    
+
+if __name__ == "__main__":
+    main()
