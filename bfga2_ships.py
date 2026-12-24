@@ -38,39 +38,42 @@ _WEAPON_ARCS: dict[str, tuple[str, int]] = {
 # =============================
 
 @dataclass
-class Component:
+class SchemaComponent:
     id_schema: str
     bodypartclass: str
     part_type: str = "BODYPART"
-    sockets: dict[str, Socket] = field(default_factory=dict)
+    sockets: dict[str, SchemaSocket] = field(default_factory=dict)
 
 @dataclass
-class Socket:
+class SchemaSocket:
     name: str
-    arc: tuple[str, int]  | None = None
-    mounted: Component | None = None
+    mounted: SchemaComponent | None = None
     
 @dataclass
-class Ship:
-    base_hull: Component
+class ShipSchema:
+    base_hull: SchemaComponent
     unitname: str = ""
     unitClass: str = "None"
     faction: str = "NONE"
     tonnage: str = "ESCORT"    
     effects: list = field(default_factory=list)
     miniature: str = "None"
-    name: str | None = None
+
+# Todo: 
+# Add support for ship display name
+# Add support for socket firing arc
+# Add support for prototype component reference
 
 # =============================
 # Private Helper Functions
 # =============================
 
-def _build_hull_tree(schema_rows: list[dict]) -> Component:
+def _build_hull_tree(schema_rows: list[dict]) -> SchemaComponent:
     if not schema_rows:
         raise ValueError("Ship has an empty schema.")
 
-    nodes: dict[int, Component] = {}
-    root: Component | None = None
+    nodes: dict[int, SchemaComponent] = {}
+    root: SchemaComponent | None = None
 
     for row in schema_rows:
         node_id: int = row["id"]
@@ -79,7 +82,7 @@ def _build_hull_tree(schema_rows: list[dict]) -> Component:
             raise ValueError(f"Duplicate schema node id {node_id}")
 
         bp = row["bp_schema_data"]
-        comp = Component(
+        comp = SchemaComponent(
             id_schema=bp.get("idSchema", ""),
             bodypartclass=bp.get("bodypartclass", "None"),
             part_type=bp.get("partType", "")
@@ -97,17 +100,17 @@ def _build_hull_tree(schema_rows: list[dict]) -> Component:
             parent = nodes[parent_id]
             if socket_name in parent.sockets:
                 raise ValueError(f"Duplicate socket {socket_name!r} on parent id {parent_id}.")
-            parent.sockets[socket_name] = Socket(name=socket_name, mounted=comp)
+            parent.sockets[socket_name] = SchemaSocket(name=socket_name, mounted=comp)
     if root is None:
         raise ValueError("No root hull node (idparent == -1) found in ship schema.")
     return root        
 
-def _flatten_hull_tree(hull: Component) -> list[dict]:
+def _flatten_hull_tree(hull: SchemaComponent) -> list[dict]:
     """Flatten a Component/Socket tree into schema rows with sequential id and idparent links."""
     schema_rows: list[dict] = []
     next_id = count(0)
 
-    def flatten_tree_by_id(comp: Component, parent_id: int, socket_name: str) -> None:
+    def flatten_tree_by_id(comp: SchemaComponent, parent_id: int, socket_name: str) -> None:
         my_id = next(next_id)
         schema_rows.append({
             "idparent": parent_id,
@@ -140,7 +143,7 @@ def extract_bfga2_units(raw_text: str) -> list[dict]:
     trimmed_entries = [entry for entry in raw_entries if entry.get("unitname") and entry.get("schema")]
     return trimmed_entries
 
-def compile_bfga2_units(ships: list[Ship]) -> str:
+def compile_bfga2_units(ships: list[ShipSchema]) -> str:
     unit_dicts = [
         _PLACEHOLDER,
         *(serialize_ship(ship) for ship in ships)
@@ -160,10 +163,10 @@ def compile_bfga2_units(ships: list[Ship]) -> str:
         "}"
     ))
 
-def parse_ship(raw_ship: dict) -> Ship:
+def parse_ship(raw_ship: dict) -> ShipSchema:
     """Convert the raw ship entry into a mutable Ship structure"""
     merged = {**_PLACEHOLDER, **raw_ship}
-    return Ship(
+    return ShipSchema(
         # base_hull=nodes[root_id],
         base_hull=_build_hull_tree(merged["schema"]),
         unitname=merged["unitname"],
@@ -174,7 +177,7 @@ def parse_ship(raw_ship: dict) -> Ship:
         miniature=merged["miniature"],
     )
 
-def serialize_ship(ship: Ship) -> dict:
+def serialize_ship(ship: ShipSchema) -> dict:
     """Serialize a mutable Ship structure back into a raw ship dictionary."""
     return{
         "unitname": ship.unitname,
@@ -191,10 +194,10 @@ def serialize_ship(ship: Ship) -> dict:
 # Convenience Functions
 # =============================
 
-def parse_ships(raw_ships: list[dict]) -> list[Ship]:
+def parse_ships(raw_ships: list[dict]) -> list[ShipSchema]:
     return [parse_ship(raw) for raw in raw_ships]
 
-def resolve_socket(ship: Ship, *socket_path: str) -> Socket:
+def resolve_socket(ship: ShipSchema, *socket_path: str) -> SchemaSocket:
     """Walk from ship.base_hull through mounted components to a target Socket."""
     # Usage:
     #   deck_sock = resolve_socket(ship, "Deck")
@@ -204,7 +207,7 @@ def resolve_socket(ship: Ship, *socket_path: str) -> Socket:
         raise ValueError("Must provide at least one socket name.")
 
     current = ship.base_hull
-    socket: Socket | None = None
+    socket: SchemaSocket | None = None
 
     for depth, socket_name in enumerate(socket_path):
         if socket_name not in current.sockets:
@@ -220,14 +223,14 @@ def resolve_socket(ship: Ship, *socket_path: str) -> Socket:
 
 from collections.abc import Iterator
 
-def iter_sockets(ship: Ship, *, leaves_only: bool = False) -> Iterator[tuple[tuple[str, ...], Socket]]:
+def iter_sockets(ship: ShipSchema, *, leaves_only: bool = False) -> Iterator[tuple[tuple[str, ...], SchemaSocket]]:
     """Yield (socket_path, Socket) pairs across the entire ship tree depth-first."""
     # Usage:# 
     #   Visit every leaf socket (weapons, launch bays, turrets, empty hardpoints)
     #   for path, sock in iter_sockets(ship, leaves_only=True):
     #       print(" -> ".join(path), "|", sock.mounted.part_type if sock.mounted else "EMPTY")
 
-    def walk(comp: Component, prefix: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], Socket]]:
+    def walk(comp: SchemaComponent, prefix: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], SchemaSocket]]:
         for sock in comp.sockets.values():
             path = (*prefix, sock.name)
             has_children = sock.mounted is not None and bool(sock.mounted.sockets)
