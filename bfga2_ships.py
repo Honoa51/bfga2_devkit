@@ -72,6 +72,29 @@ def extract_bfga2_units(raw_text: str) -> list[dict]:
     trimmed_entries = [entry for entry in raw_entries if entry.get("unitname") and entry.get("schema")]
     return trimmed_entries
 
+_CRLF = "\r\n"
+
+def serialize_bfga2_units(ships: list[Ship], *, indent: int | str | None = "\t") -> str:
+    unit_dicts = [
+        _PLACEHOLDER,
+        *(serialize_ship(ship) for ship in ships)
+    ]
+    formatted_units = [
+        "\t\t" + json.dumps(unit, indent="\t").replace("\n", f"{_CRLF}\t\t")
+        for unit in unit_dicts
+    ]
+
+    inner_body = f",{_CRLF}".join(formatted_units)
+
+    return _CRLF.join((
+        "{",
+        '\t"units: [',
+        f"{inner_body},",
+        "\t]",
+        "}"
+    ))
+
+
 def parse_ship(raw_ship: dict) -> Ship:
     """Convert the raw ship entry into a mutable Ship structure"""
     schema_rows: list[dict] = raw_ship.get("schema", [])
